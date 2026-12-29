@@ -1,0 +1,172 @@
+INSERT 0 6
+INSERT 0 1
+CREATE FUNCTION
+SET
+== ADMIN seeds demo, invites heads, then tries to read school data
+ as_user 
+---------
+ 
+  seed   
+---------
+ created
+           name           | heads_joined 
+--------------------------+--------------
+ Hillview Primary (demo)  |            0
+ Riverside Primary (demo) |            0
+ Sunrise Primary (demo)   |            0
+INSERT 0 1
+INSERT 0 1
+INSERT 0 1
+          t           | count 
+----------------------+-------
+ admin pupils visible |     0
+          t          | count 
+---------------------+-------
+ admin marks visible |     0
+           t           | count 
+-----------------------+-------
+ admin classes visible |     0
+         t          | count 
+--------------------+-------
+ admin results rows |     0
+-- admin tries to invite a TEACHER (should fail):
+INSERT 0 0
+== HEAD SUNRISE joins
+ as_user 
+---------
+ 
+ claim  
+--------
+ joined
+       my_school        
+------------------------
+ Sunrise Primary (demo)
+        t        |       string_agg       
+-----------------+------------------------
+ schools visible | Sunrise Primary (demo)
+       t        | count 
+----------------+-------
+ pupils visible |    30
+                 t                 | count 
+-----------------------------------+-------
+ results 5A+5B rows (2 terms x 30) |    60
+                   t                    | count 
+----------------------------------------+-------
+ Hillview pupils reachable via results? |     0
+-- head invites teacher for 5A
+INSERT 0 1
+-- head tries to invite teacher into a Hillview class (should fail, row not visible / check fails):
+RESET
+              set_config              
+--------------------------------------
+ 47149648-7348-4646-887e-4d7d60f91bc0
+SET
+psql:test/10_isolation.sql:42: ERROR:  new row violates row-level security policy for table "invitations"
+-- head tries to edit Hillview school name (0 rows should change):
+RESET
+              set_config              
+--------------------------------------
+ ec35dc66-c928-436a-84ac-f48d3347b5be
+SET
+UPDATE 0
+-- head tries to insert a pupil into a Hillview class (should fail):
+psql:test/10_isolation.sql:47: ERROR:  new row violates row-level security policy for table "pupils"
+== TEACHER SUNRISE 5A joins
+ as_user 
+---------
+ 
+ claim  
+--------
+ joined
+  role   | letter 
+---------+--------
+ teacher | A
+        t        | string_agg 
+-----------------+------------
+ classes visible | Grade 5A
+              t               | count 
+------------------------------+-------
+ pupils visible (15 expected) |    15
+                  t                  | count | string_agg 
+-------------------------------------+-------+------------
+ results rows (5A only, 30 expected) |    30 | A
+                t                | max 
+---------------------------------+-----
+ grade positions still out of 30 |  30
+-- teacher saves a mark for own pupil (ok):
+UPDATE 1
+-- teacher tries to write marks for 5B (should fail / 0 rows):
+RESET
+              set_config              
+--------------------------------------
+ 891a84d8-6bd1-4845-8642-ba8dd567d37a
+              set_config              
+--------------------------------------
+ 58117d8e-d733-4e84-97a1-5ac7e9b85b8a
+SET
+UPDATE 0
+psql:test/10_isolation.sql:63: ERROR:  new row violates row-level security policy for table "marks"
+-- teacher tries to see memberships of others:
+          t          | count 
+---------------------+-------
+ memberships visible |     1
+== HEAD HILLVIEW joins
+ as_user 
+---------
+ 
+ claim  
+--------
+ joined
+        t        |       string_agg        
+-----------------+-------------------------
+ schools visible | Hillview Primary (demo)
+       t        | count 
+----------------+-------
+ pupils visible |    30
+                     t                      | count 
+--------------------------------------------+-------
+ Grade 5 results: rows from Sunrise classes |     0
+                 t                  | count 
+------------------------------------+-------
+ Grade 5 results: own Hillview rows |    30
+== UNCONFIRMED email tries to claim a head invite
+ as_user 
+---------
+ 
+        claim        
+---------------------
+ email_not_confirmed
+       t        | count 
+----------------+-------
+ pupils visible |     0
+== SIGNED-IN USER WITH NO INVITE
+ as_user 
+---------
+ 
+     claim     
+---------------
+ no_invitation
+    t    | count 
+---------+-------
+ schools |     0
+   t    | count 
+--------+-------
+ pupils |     0
+       t       | count 
+---------------+-------
+ admin_schools |     0
+== ANON (not signed in)
+RESET
+SET
+ set_config 
+------------
+ 
+psql:test/10_isolation.sql:87: ERROR:  permission denied for table pupils
+RESET
+== check: Hillview name unchanged, 5B mark unchanged
+          name           
+-------------------------
+ Hillview Primary (demo)
+ english 
+---------
+      51
